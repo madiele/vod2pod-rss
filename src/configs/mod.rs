@@ -12,6 +12,7 @@ pub trait Conf {
 pub enum ConfName {
     RedisAddress,
     RedisPort,
+    RedisPassword,
     RedisUrl,
     Mp3Bitrate,
     YoutubeApiKey,
@@ -41,10 +42,12 @@ impl Conf for EnvConf {
             ConfName::RedisPort => {
                 Ok(std::env::var("REDIS_PORT").unwrap_or_else(|_| "6379".to_string()))
             }
+            ConfName::RedisPassword => Ok(std::env::var("REDIS_PASSWORD").unwrap_or_default()),
             ConfName::RedisUrl => {
-                let redis_address = conf().get(ConfName::RedisAddress).unwrap();
-                let redis_port = conf().get(ConfName::RedisPort).unwrap();
-                Ok(format!("redis://{redis_address}:{redis_port}/"))
+                let redis_address = conf().get(ConfName::RedisAddress)?;
+                let redis_port = conf().get(ConfName::RedisPort)?;
+                let redis_password = conf().get(ConfName::RedisPassword)?;
+                build_redis_url(&redis_address, &redis_port, &redis_password)
             }
             ConfName::Mp3Bitrate => {
                 Ok(std::env::var("MP3_BITRATE").unwrap_or_else(|_| "192".to_string()))
@@ -184,5 +187,59 @@ impl From<String> for AudioCodec {
 impl Default for AudioCodec {
     fn default() -> Self {
         Self::MP3
+    }
+}
+
+fn build_redis_url(address: &str, port: &str, password: &str) -> eyre::Result<String> {
+    let mut url = url::Url::parse(&format!("redis://{address}:{port}/"))?;
+    if !password.is_empty() {
+        // `Url::set_password` leaves `%` untouched, but the Redis URL parser
+        // percent-decodes userinfo. Escape literal percent signs so a password
+        // such as `p%40ss` is not decoded to `p@ss`.
+        let encoded_password = password.replace('%', "%25");
+        url.set_password(Some(&encoded_password))
+            .map_err(|_| eyre::eyre!("could not add the Redis password to the connection URL"))?;
+    }
+    Ok(url.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_redis_url;
+    use redis::IntoConnectionInfo;
+
+    #[test]
+    fn redis_url_without_password() {
+        assert_eq!(
+            build_redis_url("redis", "6379", "").unwrap(),
+            "redis://redis:6379/"
+        );
+    }
+
+    #[test]
+    fn redis_url_with_password() {
+        assert_eq!(
+            build_redis_url("redis", "6379", "secret").unwrap(),
+            "redis://:secret@redis:6379/"
+        );
+    }
+
+    #[test]
+    fn redis_url_encodes_special_characters_in_password() {
+        let url = build_redis_url("redis", "6379", "p@ss:word/with?chars").unwrap();
+        assert_eq!(url, "redis://:p%40ss%3Aword%2Fwith%3Fchars@redis:6379/");
+    }
+
+    #[test]
+    fn redis_url_preserves_literal_percent_in_password() {
+        let url = build_redis_url("redis", "6379", "p%40ss").unwrap();
+        assert_eq!(url, "redis://:p%2540ss@redis:6379/");
+
+        let connection_info = url
+            .parse::<url::Url>()
+            .unwrap()
+            .into_connection_info()
+            .unwrap();
+        assert_eq!(connection_info.redis_settings().password(), Some("p%40ss"));
     }
 }
