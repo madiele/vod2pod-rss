@@ -35,6 +35,7 @@ services:
       - RUST_LOG=INFO #set to DEBUG if you are having problems than open a github issue with the logs, use "sudo docker compose logs" to print them
       - REDIS_ADDRESS=redis #don't edit this
       - REDIS_PORT=6379 #don't edit this
+      # - REDIS_PASSWORD=yourpassword #uncomment if your redis server requires a password
 
   redis:
     image: "redis:8.4"

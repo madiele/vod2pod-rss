@@ -100,6 +100,9 @@ Note: These can also be set using Docker [.env files](https://docs.docker.com/co
   - Default: `[]` (empty array)
 
 ### Environment
+- `REDIS_ADDRESS`: Redis host (default: "localhost")
+- `REDIS_PORT`: Redis port (default: "6379")
+- `REDIS_PASSWORD`: Redis password (default: empty). Set this when the Redis server requires authentication. Use a dedicated Redis server or keep database 0 exclusive to vod2pod-rss: vod2pod-rss uses database 0 and flushes it when the app version changes.
 - `VOD2POD_RSS_HOST`: Set the host address to bind to (default: "0.0.0.0")
 - `VOD2POD_RSS_PORT`: Set the port to listen on (default: "8080")
 - `TRANSCODE`: Set to "false" to disable transcoding, usefull if you only need the feeds (default: "true")
