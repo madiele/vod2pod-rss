@@ -16,7 +16,7 @@ actix-rt = "=2.16.0"
 google-youtube3 = "=5.0.4"
 actix-web = "=4.20.0"
 async-trait = "=0.1.92"
-url = { version="=2.5.8", features = ["serde"]}
+url = { version="=2.5.9", features = ["serde"]}
 futures = "=0.3.34"
 log = "=0.4.35"
 regex = "=1.13.2"
@@ -35,7 +35,8 @@ mime = "=0.3.18"
 cached = { version = "=0.56.0", features = ["redis_tokio"] }
 iso8601-duration = "=0.2.0"
 chrono = "=0.4.45"
-feed-rs = "=3.0.0"
+feed-rs = "=3.1.0"
+jiff = "=1.0.1"
 
 [dev-dependencies]
 temp-env ={ version = "=0.3.6", features = ["async_closure"] }
