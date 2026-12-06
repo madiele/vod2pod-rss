@@ -121,7 +121,7 @@ impl MediaProvider for YoutubeProvider {
                         get_youtube_video_duration_with_ytdlp(&link.href.parse::<Url>()?).await?,
                     );
                 }
-                return Ok(convert_atom_to_rss(feed, duration_map));
+                return convert_atom_to_rss(feed, duration_map);
             }
         }
     }
@@ -588,7 +588,10 @@ async fn find_yt_channel_url_with_c_id(url: &Url) -> eyre::Result<Url> {
     Ok(Url::parse(feed_url)?)
 }
 
-fn convert_atom_to_rss(feed: Feed, duration_map: HashMap<String, Option<usize>>) -> String {
+fn convert_atom_to_rss(
+    feed: Feed,
+    duration_map: HashMap<String, Option<usize>>,
+) -> eyre::Result<String> {
     let mut feed_builder = provider::build_default_rss_structure();
     feed_builder.description(feed.description.map(|d| d.content).unwrap_or_default());
     feed_builder.title(feed.title.map(|d| d.content).unwrap_or_default());
@@ -618,12 +621,16 @@ fn convert_atom_to_rss(feed: Feed, duration_map: HashMap<String, Option<usize>>)
                     .first()
                     .and_then(|d| Some(d.clone().description?.content)),
             );
-            item_builder.pub_date(
-                entry
-                    .published
-                    .or(entry.updated)
-                    .map(|published_at| published_at.to_rfc2822()),
-            );
+            let pub_date = entry
+                .published
+                .or(entry.updated)
+                .map(|published_at| {
+                    jiff::fmt::rfc2822::to_string(
+                        &published_at.with_time_zone(jiff::tz::TimeZone::UTC),
+                    )
+                })
+                .transpose()?;
+            item_builder.pub_date(pub_date);
             let link = entry.links.first().map(|d| d.clone().href);
             item_builder.link(link.clone());
             let mut itunes_item_builder = ITunesItemExtensionBuilder::default();
@@ -642,11 +649,11 @@ fn convert_atom_to_rss(feed: Feed, duration_map: HashMap<String, Option<usize>>)
             itunes_item_builder.duration(duration);
             item_builder.itunes_ext(Some(itunes_item_builder.build()));
             item_builder.guid(Some(GuidBuilder::default().value(entry.id).build()));
-            item_builder.build()
+            Ok(item_builder.build())
         })
-        .collect::<Vec<Item>>();
+        .collect::<Result<Vec<Item>, jiff::Error>>()?;
     feed_builder.items(items);
-    feed_builder.build().to_string()
+    Ok(feed_builder.build().to_string())
 }
 
 #[cfg_attr(
@@ -718,7 +725,31 @@ mod tests {
         let atom = include_str!("../rss_transcodizer/sample_rss/youtube.rss");
         let feed = feed_rs::parser::parse(atom.as_bytes()).unwrap();
 
-        let rss = convert_atom_to_rss(feed, HashMap::new());
+        let rss = convert_atom_to_rss(feed, HashMap::new()).unwrap();
+        let channel = Channel::read_from(rss.as_bytes()).unwrap();
+
+        assert_eq!(
+            channel.items[0].pub_date(),
+            Some("Fri, 31 Mar 2023 20:00:10 +0000")
+        );
+    }
+
+    #[test]
+    fn atom_entry_published_date_is_normalized_to_utc_in_rss() {
+        let atom = r#"
+            <feed xmlns="http://www.w3.org/2005/Atom">
+                <title>Test feed</title>
+                <id>https://example.com/feed</id>
+                <entry>
+                    <title>Test entry</title>
+                    <id>https://example.com/entry</id>
+                    <published>2023-03-31T22:00:10+02:00</published>
+                </entry>
+            </feed>
+        "#;
+        let feed = feed_rs::parser::parse(atom.as_bytes()).unwrap();
+
+        let rss = convert_atom_to_rss(feed, HashMap::new()).unwrap();
         let channel = Channel::read_from(rss.as_bytes()).unwrap();
 
         assert_eq!(
