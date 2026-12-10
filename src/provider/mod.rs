@@ -1,4 +1,4 @@
-mod generic;
+pub(crate) mod generic;
 #[macro_use]
 mod macros;
 mod peertube;
@@ -48,6 +48,18 @@ pub trait MediaProvider {
     /// * `media_url` - The original URL found inside the RSS that should be streamed.
     async fn get_stream_url(&self, media_url: &Url) -> eyre::Result<Url>;
 
+    async fn validate_url(&self, url: &Url) -> eyre::Result<()> {
+        if self
+            .domain_whitelist_regexes()
+            .iter()
+            .any(|regex| regex.is_match(url.as_ref()))
+        {
+            generic::validate_public_url(url).await
+        } else {
+            Err(eyre::eyre!("URL is not in the provider allowlist"))
+        }
+    }
+
     /// Returns the regular expressions that will match all urls offered by the provider.
     /// This are the url associated with the provider
     /// es: for youtube you would need to match
@@ -92,4 +104,3 @@ pub fn build_default_rss_structure() -> rss::ChannelBuilder {
 mod tests {
     //use super::*;
 }
-

@@ -22,6 +22,7 @@ pub enum ConfName {
     TranscodingEnabled,
     SubfolderPath,
     ValidUrlDomains,
+    ValidUrlTargets,
     AudioCodec,
     PeerTubeValidHosts,
     YoutubeYtDlpExtraArgs,
@@ -94,6 +95,9 @@ impl Conf for EnvConf {
             }
             ConfName::ValidUrlDomains => {
                 Ok(std::env::var("VALID_URL_DOMAINS").unwrap_or_else(|_| "".to_string()))
+            }
+            ConfName::ValidUrlTargets => {
+                Ok(std::env::var("VALID_URL_TARGETS").unwrap_or_else(|_| "".to_string()))
             }
             ConfName::AudioCodec => Ok(std::env::var("AUDIO_CODEC")
                 .map(|c| match c.as_str() {

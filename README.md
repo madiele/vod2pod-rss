@@ -108,7 +108,8 @@ Note: These can also be set using Docker [.env files](https://docs.docker.com/co
 - `TRANSCODE`: Set to "false" to disable transcoding, usefull if you only need the feeds (default: "true")
 - `MP3_BITRATE`: Set the bitrate of the trascoded stream to your client (default: "192")
 - `SUBFOLDER`: Set the the root path of the app, useful for reverse proxies (default: "/")
-- `VALID_URL_DOMAINS`: (optional) Set a comma separated list of domain urls that are allowed to be converted into RSS  (defaults to YouTube and Twitch urls)
+- `VALID_URL_DOMAINS`: (optional) Comma-separated hostnames allowed for generic RSS feeds. Use `*.example.com` to include subdomains. Generic RSS is disabled when this is empty; YouTube, Twitch, and PeerTube remain available through their built-in providers.
+- `VALID_URL_TARGETS`: (optional) Comma-separated exact HTTP(S) URLs allowed for intentional internal or private feeds. Entries may end in `/*` to allow a path prefix, for example `http://127.0.0.1:9000/feed.xml`.
 - `CACHE_TTL`: (optional) Set the time to live of the cache in seconds, default is 600 seconds (10 minutes)
 - `YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS`
 
