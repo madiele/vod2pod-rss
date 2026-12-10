@@ -81,6 +81,7 @@ jobs:
           TRANSCODE: "true"
           VOD2POD_RSS_HOST: 127.0.0.1
           VOD2POD_RSS_PORT: "8080"
+          YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS: '["--extractor-args", "youtube:player_client=android", "--format", "best/best"]'
         shell: bash
         run: |
           set -euo pipefail
