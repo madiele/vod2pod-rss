@@ -1,0 +1,9 @@
+{
+  "provider": "twitch",
+  "channel": "nasa",
+  "video_id": "2754519582",
+  "title": "NASA's Channel Trailer",
+  "duration_seconds": 46.0,
+  "fingerprint": "a62028708f86aa7020c428b666167ca6c270fb7581822c5227406e76b7e5795536f57cd57c4036726a11f8f768f05bbc6ad01ce6bcf69ca57f75f8a7ae043e6408083f3ca9aa407f2e859c8ec8ef00d81e843eba9a0a98f828b418598dd55a74262e34fc20a0267e23803f6e9e6eb9bc0cbc30e22438a6aa162a00e87638ad25",
+  "range_fingerprint": "69e07abe6cf2dbbc38fa5dac6a981ce7cad41ce66a705ee56df698e5ccd29ca79ce61ea4bc5e5ea4ff75fcb71d7f7abf3ee7f8aea64438e686201e64be2eff640ae5ac630880ef7528281b3c381a3e2c8942d42ea9a3c27facfe427d2d1ec6d62f1c968636e1ac8eee93dd8b884916c8c8e712d8c8a540d9bdbc80faee959fbe"
+}

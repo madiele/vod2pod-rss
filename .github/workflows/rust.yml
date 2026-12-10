@@ -18,12 +18,24 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has_secrets: ${{ steps.my-key-check.outputs.defined }}
+      has_media_secrets: ${{ steps.media-key-check.outputs.defined }}
     steps:
       - name: Check for Secret availability
         id: my-key-check
         shell: bash
         run: |
           if [ "${{ secrets.TWITCH_CLIENT_ID }}" != '' ]; then
+            echo "defined=true" >> $GITHUB_OUTPUT;
+          else
+            echo "defined=false" >> $GITHUB_OUTPUT;
+          fi
+      - name: Check for media test secrets
+        id: media-key-check
+        shell: bash
+        run: |
+          if [ "${{ secrets.YT_API_KEY }}" != '' ] && \
+             [ "${{ secrets.TWITCH_SECRET }}" != '' ] && \
+             [ "${{ secrets.TWITCH_CLIENT_ID }}" != '' ]; then
             echo "defined=true" >> $GITHUB_OUTPUT;
           else
             echo "defined=false" >> $GITHUB_OUTPUT;
@@ -40,10 +52,14 @@ jobs:
         run: cargo build --verbose
       - name: update apt
         run: sudo apt-get update
-      - name: Install ffmpeg and redis
-        run: sudo apt-get install redis-server ffmpeg
+      - name: Install media test dependencies
+        run: sudo apt-get install -y redis-server ffmpeg libchromaprint-tools python3-venv
       - name: Install yt-dlp
         run: python3 -m pip install -U yt-dlp
+      - name: Install Python integration test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r tests/requirements.txt
       - name: Start Redis server
         run: redis-server --daemonize yes
       - name: Run tests with secrets
@@ -52,3 +68,51 @@ jobs:
       - name: Run tests without secrets
         run: cargo test --verbose -- --skip requires_api_key
         if: needs.check-secret.outputs.has_secrets == 'false'
+      - name: Run media integration tests
+        if: needs.check-secret.outputs.has_media_secrets == 'true'
+        env:
+          VOD2POD_TEST_BASE_URL: http://127.0.0.1:8080
+          VOD2POD_TEST_ENABLE_YOUTUBE_API_KEY: "1"
+          VOD2POD_TEST_ENABLE_TWITCH: "1"
+          TRANSCODE: "true"
+          VOD2POD_RSS_HOST: 127.0.0.1
+          VOD2POD_RSS_PORT: "8080"
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
+          python="$GITHUB_WORKSPACE/.venv/bin/python"
+          youtube_api_key="$YT_API_KEY"
+
+          start_app() {
+            "$GITHUB_WORKSPACE/target/debug/app" > app.log 2>&1 &
+            app_pid=$!
+            for _ in $(seq 1 60); do
+              if curl --fail --silent "$VOD2POD_TEST_BASE_URL/health" > /dev/null; then
+                return
+              fi
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                cat app.log
+                exit 1
+              fi
+              sleep 1
+            done
+            cat app.log
+            exit 1
+          }
+
+          stop_app() {
+            kill "$app_pid"
+            wait "$app_pid" || true
+          }
+
+          export YT_API_KEY=
+          start_app
+          "$python" -m pytest tests/integration_media_test.py -q -k youtube-no-api-key
+          stop_app
+          redis-cli flushdb
+
+          export YT_API_KEY="$youtube_api_key"
+          start_app
+          "$python" -m pytest tests/integration_media_test.py -q -k "youtube-api-key or twitch"
+          stop_app

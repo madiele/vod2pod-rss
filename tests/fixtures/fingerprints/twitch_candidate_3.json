@@ -1,0 +1,9 @@
+{
+  "provider": "twitch",
+  "channel": "nasa",
+  "video_id": "1524305401",
+  "title": "NASA's James Webb Space Telescope's First Full-Color Images Revealed July 12",
+  "duration_seconds": 87.0,
+  "fingerprint": "a2b660fd8b017edea1a6e1020235ae84a2b5e48f298434e5cf70f4fc2cf5708605c73cb02edf66a7f635e7aca6f52dc767b460e6ef05f4b595a546857775e1fd17d575c5b7d5f6c73237f586e19514adfe37f1fd57956145b6a5e147361771972e8032676b825ebc75db7ca1faf56da79624f69da2f52fd70225f0f722e760e5",
+  "range_fingerprint": "b4b77dcf26cd2e44a7a02dd724bfe7d7d79522f667f2f0ee2e30f4afcf8d9cbcef6577b53717f1911213c48184944697f5ad16adf51571ef56fef3ed6c51e0b71d35e1945557b1c437f52745d6d5764fe571d1cf17d7e4c5b6957dc737f33786320ff78572119486f19dd485e1b4169fe4e537acf615e1edd667f3affc35f1f4"
+}

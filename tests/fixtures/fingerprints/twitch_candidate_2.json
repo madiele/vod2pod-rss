@@ -1,0 +1,9 @@
+{
+  "provider": "twitch",
+  "channel": "nasa",
+  "video_id": "2528225598",
+  "title": "NASA's SpaceX Crew-11 Launch",
+  "duration_seconds": 58.0,
+  "fingerprint": "6ea0aad6a46279b642413bdfe83338d5aea0fcd08ac228d088aeecd6a9e17abc0ea6faddac1468f28a00bcd428025cd568a153dfca8156dea535fef4e60374dc0aa24a72ef3a2bdfae826af000a6b8d608b2fc9c80c23bbca866b8fe86969ad4afb07cf4f676f8b6c90aaed02eea18ff6625bcb4a5ab3cb696b9adf6020d2e50",
+  "range_fingerprint": "2c611ad5280e5ed4e8028cd738e3cccfc88907cf69a3d3de2a71579dfa05f69cbabfc4dfcf8016feb7c31ef5e53ffdfc0cedeef7eea5fed6f61577dc2433b5deefaa52ffcabac0f72a202a7264cefbf244ba48d7e6305bdf693aafdcaeaad0d48d9206f66e6cf8f16e1e6bf0c22398d100e6eac620a778d644b45a9cec02d89c"
+}
