@@ -106,6 +106,7 @@ jobs:
             wait "$app_pid" || true
           }
 
+          redis-cli flushdb
           export YT_API_KEY=
           start_app
           "$python" -m pytest tests/integration_media_test.py -q -k youtube-no-api-key
