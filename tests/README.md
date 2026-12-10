@@ -35,8 +35,9 @@ No audio files or raw waveforms are committed.
 The Twitch case randomly orders three NASA VOD candidates and retries the remaining
 candidates when a VOD is unavailable or fails validation.
 
-The API-backed YouTube and Twitch cases are implemented but opt-in for later secret-backed
-pipeline jobs:
+The API-backed YouTube and Twitch cases are implemented but opt-in. The pipeline currently
+runs only the Twitch case because YouTube stream extraction is not reliable from CI runner
+IPs:
 
 ```sh
 VOD2POD_TEST_BASE_URL=http://127.0.0.1:8080 \

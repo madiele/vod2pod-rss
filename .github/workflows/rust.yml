@@ -33,8 +33,7 @@ jobs:
         id: media-key-check
         shell: bash
         run: |
-          if [ "${{ secrets.YT_API_KEY }}" != '' ] && \
-             [ "${{ secrets.TWITCH_SECRET }}" != '' ] && \
+          if [ "${{ secrets.TWITCH_SECRET }}" != '' ] && \
              [ "${{ secrets.TWITCH_CLIENT_ID }}" != '' ]; then
             echo "defined=true" >> $GITHUB_OUTPUT;
           else
@@ -54,10 +53,6 @@ jobs:
         run: sudo apt-get update
       - name: Install media test dependencies
         run: sudo apt-get install -y redis-server ffmpeg libchromaprint-tools python3-venv
-      - name: Install Deno for yt-dlp
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
       - name: Install yt-dlp
         run: python3 -m pip install -U yt-dlp
       - name: Install Python integration test dependencies
@@ -76,12 +71,10 @@ jobs:
         if: needs.check-secret.outputs.has_media_secrets == 'true'
         env:
           VOD2POD_TEST_BASE_URL: http://127.0.0.1:8080
-          VOD2POD_TEST_ENABLE_YOUTUBE_API_KEY: "1"
           VOD2POD_TEST_ENABLE_TWITCH: "1"
           TRANSCODE: "true"
           VOD2POD_RSS_HOST: 127.0.0.1
           VOD2POD_RSS_PORT: "8080"
-          YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS: '["--extractor-args", "youtube:player_client=android_vr", "--format", "best/best"]'
         shell: bash
         run: |
           set -euo pipefail
@@ -112,7 +105,7 @@ jobs:
 
           redis-cli flushdb
           start_app
-          if ! "$python" -m pytest tests/integration_media_test.py -q; then
+          if ! "$python" -m pytest tests/integration_media_test.py -q -k twitch; then
             cat app.log
             exit 1
           fi
