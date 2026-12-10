@@ -42,6 +42,10 @@ impl MediaProvider for $name {
         provider_dispatcher!($name, self $(,$provider)* ; get_stream_url(&media_url).await);
     }
 
+    async fn validate_url(&self, url: &Url) -> eyre::Result<()> {
+        provider_dispatcher!($name, self $(,$provider)* ; validate_url(&url).await);
+    }
+
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
         provider_dispatcher!($name, self $(,$provider)* ; domain_whitelist_regexes());
     }
@@ -62,4 +66,3 @@ pub enum $name {
 }
     };
 }
-

@@ -36,6 +36,8 @@ services:
       - REDIS_ADDRESS=redis #don't edit this
       - REDIS_PORT=6379 #don't edit this
       # - REDIS_PASSWORD=yourpassword #uncomment if your redis server requires a password
+      # - VALID_URL_DOMAINS=feeds.example.com,*.podcasts.example #generic public RSS hosts
+      # - VALID_URL_TARGETS=http://feed-service:8080/feed.xml #explicit internal feed target
 
   redis:
     image: "redis:8.4"

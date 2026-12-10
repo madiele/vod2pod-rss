@@ -106,13 +106,9 @@ async fn transcodize_rss(
 
     let provider = provider::from(&parsed_url);
 
-    if !provider
-        .domain_whitelist_regexes()
-        .iter()
-        .any(|r| r.is_match(parsed_url.as_ref()))
-    {
-        error!("supplied url ({parsed_url}) not in whitelist (whitelist is needed to prevent SSRF attack)");
-        return HttpResponse::Forbidden().body("scheme and host not in whitelist");
+    if let Err(error) = provider.validate_url(&parsed_url).await {
+        error!("rejected supplied URL ({parsed_url}): {error}");
+        return HttpResponse::Forbidden().body("URL is not allowed");
     }
 
     //check cache
@@ -286,13 +282,9 @@ async fn transcode_to_mp3(req: HttpRequest, query: web::Query<TranscodizeQuery>)
 
     let provider = provider::from(stream_url);
 
-    if !provider
-        .domain_whitelist_regexes()
-        .iter()
-        .any(|r| r.is_match(stream_url.as_ref()))
-    {
-        error!("supplied url ({stream_url}) not in whitelist (whitelist is needed to prevent SSRF attack)");
-        return HttpResponse::Forbidden().body("scheme and host not in whitelist");
+    if let Err(error) = provider.validate_url(stream_url).await {
+        error!("rejected supplied URL ({stream_url}): {error}");
+        return HttpResponse::Forbidden().body("URL is not allowed");
     }
 
     let range_header = req.headers().get(http::header::RANGE);
