@@ -59,7 +59,7 @@ jobs:
       - name: Install Python integration test dependencies
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install -r tests/requirements.txt
+          .venv/bin/pip install yt-dlp -r tests/requirements.txt
       - name: Start Redis server
         run: redis-server --daemonize yes
       - name: Run tests with secrets
