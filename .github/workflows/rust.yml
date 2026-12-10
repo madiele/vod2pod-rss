@@ -107,5 +107,8 @@ jobs:
 
           redis-cli flushdb
           start_app
-          "$python" -m pytest tests/integration_media_test.py -q
+          if ! "$python" -m pytest tests/integration_media_test.py -q; then
+            cat app.log
+            exit 1
+          fi
           stop_app
