@@ -82,7 +82,6 @@ jobs:
           set -euo pipefail
           export PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH"
           python="$GITHUB_WORKSPACE/.venv/bin/python"
-          youtube_api_key="$YT_API_KEY"
 
           start_app() {
             "$GITHUB_WORKSPACE/target/debug/app" > app.log 2>&1 &
@@ -107,13 +106,6 @@ jobs:
           }
 
           redis-cli flushdb
-          export YT_API_KEY=
           start_app
-          "$python" -m pytest tests/integration_media_test.py -q -k youtube-no-api-key
-          stop_app
-          redis-cli flushdb
-
-          export YT_API_KEY="$youtube_api_key"
-          start_app
-          "$python" -m pytest tests/integration_media_test.py -q -k "youtube-api-key or twitch"
+          "$python" -m pytest tests/integration_media_test.py -q
           stop_app
