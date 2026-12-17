@@ -25,7 +25,7 @@ use crate::{
     provider,
 };
 
-use super::MediaProvider;
+use super::{MediaProvider, ProviderKind};
 
 pub struct YoutubeProvider;
 
@@ -112,7 +112,14 @@ impl MediaProvider for YoutubeProvider {
                     path if path.starts_with("/@") => feed_url_for_yt_channel(&channel_url).await,
                     _ => Err(eyre!("unsupported youtube url")),
                 }?;
-                let raw_atom_feed = reqwest::get(feed).await?.text().await?;
+                let raw_atom_feed = provider::safe_get(
+                    feed,
+                    ProviderKind::Youtube,
+                    reqwest::header::HeaderMap::new(),
+                )
+                .await?
+                .text()
+                .await?;
                 let feed = feed_rs::parser::parse(&raw_atom_feed.into_bytes()[..]).unwrap();
                 let mut duration_map: HashMap<String, Option<usize>> = HashMap::default();
                 for link in feed.clone().entries.iter().filter_map(|e| e.links.first()) {
@@ -130,13 +137,25 @@ impl MediaProvider for YoutubeProvider {
         get_youtube_stream_url(media_url).await
     }
 
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Youtube
+    }
+
+    fn matches_url(&self, url: &Url) -> bool {
+        #[cfg(test)]
+        if url.as_str().starts_with("http://127.0.0.1:9870") {
+            return true;
+        }
+
+        is_youtube_host(url.host_str().unwrap_or_default())
+            && matches!(url.scheme(), "http" | "https")
+    }
+
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
         let youtube_whitelist = vec![
-            regex::Regex::new(r"^(https://)?.*\.youtube\.com/").unwrap(),
-            regex::Regex::new(r"^(https://)?youtube\.com/").unwrap(),
-            regex::Regex::new(r"^(https://)?youtu\.be/").unwrap(),
-            regex::Regex::new(r"^(https://)?.*\.youtu\.be/").unwrap(),
-            regex::Regex::new(r"^(https://)?.*\.googlevideo\.com/").unwrap(),
+            regex::Regex::new(r"^https?://(?:[^./]+\.)*youtube\.com/").unwrap(),
+            regex::Regex::new(r"^https?://(?:[^./]+\.)*youtu\.be/").unwrap(),
+            regex::Regex::new(r"^https?://(?:[^./]+\.)+googlevideo\.com/").unwrap(),
         ];
 
         #[cfg(not(test))]
@@ -148,6 +167,15 @@ impl MediaProvider for YoutubeProvider {
         ]
         .concat();
     }
+}
+
+fn is_youtube_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    host == "youtube.com"
+        || host.ends_with(".youtube.com")
+        || host == "youtu.be"
+        || host.ends_with(".youtu.be")
+        || host.ends_with(".googlevideo.com")
 }
 
 async fn fetch_from_api(id: IdType, api_key: String) -> eyre::Result<(Channel, Vec<Item>)> {
@@ -719,6 +747,21 @@ fn parse_duration(duration_str: &str) -> Result<Duration, String> {
 mod tests {
     use super::*;
     use test_log::test;
+
+    #[test]
+    fn youtube_matching_uses_the_authority_host() {
+        let provider = YoutubeProvider;
+
+        assert!(
+            provider.matches_url(&Url::parse("https://www.youtube.com/feeds/videos.xml").unwrap())
+        );
+        assert!(
+            provider.matches_url(&Url::parse("https://rr1---sn.googlevideo.com/video").unwrap())
+        );
+        assert!(!provider.matches_url(
+            &Url::parse("https://example.com/feeds/videos.xml?next=.youtube.com/").unwrap()
+        ));
+    }
 
     #[test]
     fn atom_entry_published_date_is_preserved_in_rss() {

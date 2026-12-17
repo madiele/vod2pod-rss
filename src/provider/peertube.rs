@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::configs::{conf, Conf, ConfName};
 
-use super::MediaProvider;
+use super::{MediaProvider, ProviderKind};
 
 #[allow(non_snake_case)]
 #[derive(Deserialize, Debug)]
@@ -24,24 +24,40 @@ pub struct PeerTubeProvider;
 #[async_trait]
 impl MediaProvider for PeerTubeProvider {
     async fn generate_rss_feed(&self, channel_url: Url) -> eyre::Result<String> {
-        Ok(reqwest::get(channel_url).await?.text().await?)
+        Ok(crate::provider::safe_get(
+            channel_url,
+            ProviderKind::PeerTube,
+            reqwest::header::HeaderMap::new(),
+        )
+        .await?
+        .text()
+        .await?)
     }
 
     async fn get_stream_url(&self, media_url: &Url) -> eyre::Result<Url> {
         let video_url = find_api_url(media_url).await?;
 
-        let response = reqwest::get(video_url).await?;
+        let response = crate::provider::safe_get(
+            video_url,
+            ProviderKind::PeerTube,
+            reqwest::header::HeaderMap::new(),
+        )
+        .await?;
         let video: Video = response.json().await?;
 
         Ok(video.streamingPlaylists[0].playlistUrl.clone())
+    }
+
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::PeerTube
     }
 
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
         let hosts = get_peertube_hosts();
         let mut regexes: Vec<Regex> = Vec::with_capacity(hosts.len());
         for host in hosts {
-            regexes
-                .push(Regex::new(&host.to_string().replace('.', "\\.").replace('*', ".+")).unwrap())
+            let host = host.to_string().replace('.', "\\.").replace('*', "[^./]+");
+            regexes.push(Regex::new(&format!(r"^https?://{host}(?::\d+)?/")).unwrap())
         }
 
         regexes
@@ -80,4 +96,3 @@ fn get_peertube_hosts() -> Vec<String> {
         .collect();
     patterns
 }
-

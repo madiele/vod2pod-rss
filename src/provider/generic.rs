@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
 };
 
 use async_trait::async_trait;
@@ -11,7 +11,7 @@ use tokio::net::lookup_host;
 
 use crate::configs::{conf, Conf, ConfName};
 
-use super::MediaProvider;
+use super::{MediaProvider, ProviderKind};
 
 const MAX_REDIRECTS: usize = 5;
 
@@ -47,6 +47,10 @@ impl MediaProvider for GenericProvider {
         validate_url(url).await
     }
 
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Generic
+    }
+
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
         get_generic_whitelist()
     }
@@ -62,10 +66,32 @@ pub async fn validate_public_url(url: &Url) -> eyre::Result<()> {
     }
 
     let addresses = resolve_addresses(url).await?;
+    validate_public_addresses(&addresses)
+}
+
+pub(crate) fn validate_public_addresses(addresses: &[SocketAddr]) -> eyre::Result<()> {
     if addresses.iter().any(|address| !is_public(address.ip())) {
         return Err(eyre::eyre!("URL resolves to a non-public network address"));
     }
+    Ok(())
+}
 
+pub(crate) fn validate_url_with_addresses(url: &Url, addresses: &[SocketAddr]) -> eyre::Result<()> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(eyre::eyre!("only http and https URLs are supported"));
+    }
+
+    let (domains, targets) = configured_rules()?;
+    let explicitly_allowed_target = targets.iter().any(|target| target.matches(url));
+    let allowed_domain = domains.iter().any(|domain| domain.matches(url));
+    if !explicitly_allowed_target && !allowed_domain {
+        return Err(eyre::eyre!(
+            "URL host is not in VALID_URL_DOMAINS or VALID_URL_TARGETS"
+        ));
+    }
+    if !explicitly_allowed_target {
+        validate_public_addresses(addresses)?;
+    }
     Ok(())
 }
 
@@ -144,20 +170,8 @@ async fn resolve_authorized_url(url: &Url) -> eyre::Result<Vec<SocketAddr>> {
         return Err(eyre::eyre!("only http and https URLs are supported"));
     }
 
-    let (domains, targets) = configured_rules()?;
-    let explicitly_allowed_target = targets.iter().any(|target| target.matches(url));
-    let allowed_domain = domains.iter().any(|domain| domain.matches(url));
-
-    if !explicitly_allowed_target && !allowed_domain {
-        return Err(eyre::eyre!(
-            "URL host is not in VALID_URL_DOMAINS or VALID_URL_TARGETS"
-        ));
-    }
-
     let addresses = resolve_addresses(url).await?;
-    if !explicitly_allowed_target && addresses.iter().any(|address| !is_public(address.ip())) {
-        return Err(eyre::eyre!("URL resolves to a non-public network address"));
-    }
+    validate_url_with_addresses(url, &addresses)?;
 
     Ok(addresses)
 }
@@ -184,32 +198,55 @@ async fn resolve_addresses(url: &Url) -> eyre::Result<Vec<SocketAddr>> {
 
 fn is_public(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(address) => {
-            !address.is_loopback()
-                && !address.is_private()
-                && !address.is_link_local()
-                && !address.is_unspecified()
-                && !address.is_broadcast()
-                && !address.is_multicast()
-        }
-        IpAddr::V6(address) => {
-            !address.is_loopback()
-                && !address.is_unique_local()
-                && !address.is_unicast_link_local()
-                && !address.is_unspecified()
-                && !address.is_multicast()
-                && address.to_ipv4().map_or(true, is_public_v4)
-        }
+        IpAddr::V4(address) => is_public_v4(address),
+        IpAddr::V6(address) => is_public_v6(address),
     }
 }
 
-fn is_public_v4(address: std::net::Ipv4Addr) -> bool {
+fn is_public_v4(address: Ipv4Addr) -> bool {
+    const NON_GLOBAL_RANGES: &[(Ipv4Addr, u32)] = &[
+        (Ipv4Addr::new(0, 0, 0, 0), 8),
+        (Ipv4Addr::new(10, 0, 0, 0), 8),
+        (Ipv4Addr::new(100, 64, 0, 0), 10),
+        (Ipv4Addr::new(127, 0, 0, 0), 8),
+        (Ipv4Addr::new(169, 254, 0, 0), 16),
+        (Ipv4Addr::new(172, 16, 0, 0), 12),
+        (Ipv4Addr::new(192, 0, 0, 0), 24),
+        (Ipv4Addr::new(192, 0, 2, 0), 24),
+        (Ipv4Addr::new(192, 168, 0, 0), 16),
+        (Ipv4Addr::new(198, 18, 0, 0), 15),
+        (Ipv4Addr::new(198, 51, 100, 0), 24),
+        (Ipv4Addr::new(203, 0, 113, 0), 24),
+        (Ipv4Addr::new(224, 0, 0, 0), 4),
+    ];
+
+    !NON_GLOBAL_RANGES
+        .iter()
+        .any(|&(network, prefix)| address_in_cidr(address, network, prefix))
+}
+
+fn address_in_cidr(address: Ipv4Addr, network: Ipv4Addr, prefix: u32) -> bool {
+    let mask = if prefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix)
+    };
+    u32::from(address) & mask == u32::from(network) & mask
+}
+
+fn is_public_v6(address: std::net::Ipv6Addr) -> bool {
+    let segments = address.segments();
+    let is_benchmarking = segments[0..3] == [0x2001, 0x0002, 0x0000];
+    let is_documentation = segments[0..2] == [0x2001, 0x0db8];
+
     !address.is_loopback()
-        && !address.is_private()
-        && !address.is_link_local()
+        && !address.is_unique_local()
+        && !address.is_unicast_link_local()
         && !address.is_unspecified()
-        && !address.is_broadcast()
         && !address.is_multicast()
+        && !is_benchmarking
+        && !is_documentation
+        && address.to_ipv4().map_or(true, is_public_v4)
 }
 
 impl DomainRule {
@@ -235,10 +272,9 @@ impl TargetRule {
         } else {
             url.path() == self.path
         };
-        let query = self
-            .query
-            .as_ref()
-            .map_or(true, |query| url.query() == Some(query.as_str()));
+        let query = self.query.as_ref().map_or(url.query().is_none(), |query| {
+            url.query() == Some(query.as_str())
+        });
 
         url.scheme().eq_ignore_ascii_case(&self.scheme)
             && url
@@ -397,6 +433,16 @@ mod tests {
         assert!(!is_public("127.0.0.1".parse().unwrap()));
         assert!(!is_public("::1".parse().unwrap()));
         assert!(!is_public("169.254.169.254".parse().unwrap()));
+        assert!(!is_public("100.100.100.200".parse().unwrap()));
+        assert!(!is_public("198.18.0.1".parse().unwrap()));
+        assert!(!is_public("2001:db8::1".parse().unwrap()));
         assert!(is_public("8.8.8.8".parse().unwrap()));
+    }
+
+    #[test]
+    fn exact_targets_do_not_accept_unlisted_queries() {
+        let rule = parse_target_rule("http://127.0.0.1:9000/feed.xml").unwrap();
+        assert!(rule.matches(&Url::parse("http://127.0.0.1:9000/feed.xml").unwrap()));
+        assert!(!rule.matches(&Url::parse("http://127.0.0.1:9000/feed.xml?x=1").unwrap()));
     }
 }

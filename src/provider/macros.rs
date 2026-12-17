@@ -19,11 +19,9 @@ macro_rules! provider_dispatcher {
 macro_rules! dispatch_if_match_static {
     ($name: ident, $url: expr, $provider: ident) => {
         let provider = $provider {};
-        for regex in provider.domain_whitelist_regexes() {
-            if regex.is_match(&$url.to_string()) {
-                debug!("using {}", stringify!($provider));
-                return $name::$provider(provider);
-            }
+        if provider.matches_url($url) {
+            debug!("using {}", stringify!($provider));
+            return $name::$provider(provider);
         }
     };
 }
@@ -44,6 +42,14 @@ impl MediaProvider for $name {
 
     async fn validate_url(&self, url: &Url) -> eyre::Result<()> {
         provider_dispatcher!($name, self $(,$provider)* ; validate_url(&url).await);
+    }
+
+    fn kind(&self) -> ProviderKind {
+        provider_dispatcher!($name, self $(,$provider)* ; kind());
+    }
+
+    fn matches_url(&self, url: &Url) -> bool {
+        provider_dispatcher!($name, self $(,$provider)* ; matches_url(url));
     }
 
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
