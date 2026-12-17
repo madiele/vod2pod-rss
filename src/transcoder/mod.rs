@@ -17,6 +17,7 @@ use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
 
 use crate::configs::AudioCodec;
+use crate::media_proxy::MediaProxy;
 use crate::provider;
 use crate::provider::MediaProvider;
 
@@ -50,14 +51,16 @@ pub struct Transcoder {
 }
 
 impl Transcoder {
-    pub async fn new(ffmpeg_paramenters: &FfmpegParameters) -> eyre::Result<Self> {
+    pub async fn new(
+        ffmpeg_paramenters: &FfmpegParameters,
+        media_proxy: MediaProxy,
+    ) -> eyre::Result<Self> {
         let provider = provider::from(&ffmpeg_paramenters.url);
         provider.validate_url(&ffmpeg_paramenters.url).await?;
 
         let stream_url = provider.get_stream_url(&ffmpeg_paramenters.url).await?;
-        provider::from(&stream_url)
-            .validate_url(&stream_url)
-            .await?;
+        provider.validate_url(&stream_url).await?;
+        let stream_url = media_proxy.register(provider.kind(), &stream_url).await?;
 
         let ffmpeg_command = Self::get_ffmpeg_command(&FfmpegParameters {
             seek_time: ffmpeg_paramenters.seek_time,
@@ -112,15 +115,7 @@ impl Transcoder {
             .args(["-hide_banner"])
             .args(["-loglevel", "error"])
             .arg("-");
-        let args: Vec<String> = command_ref
-            .get_args()
-            .map(|x| x.to_string_lossy().to_string())
-            .collect();
-        info!(
-            "generated ffmpeg command:\n{} {}",
-            command_ref.get_program().to_string_lossy(),
-            args.join(" ")
-        );
+        info!("generated ffmpeg command for media proxy input");
         command
     }
 

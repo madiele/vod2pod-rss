@@ -20,7 +20,7 @@ url = { version="=2.5.9", features = ["serde"]}
 futures = "=0.3.34"
 log = "=0.4.35"
 regex = "=1.13.2"
-reqwest = { version = "=0.12.28", features = ["json"] }
+reqwest = { version = "=0.12.28", features = ["json", "stream"] }
 serde = "=1.0.230"
 serde_json = "=1.0.157"
 tokio = { version = "=1.54.1", features = ["macros", "net", "process"]}

@@ -1,6 +1,7 @@
 use configs::{conf, Conf, ConfName};
 
 pub mod configs;
+pub mod media_proxy;
 pub mod provider;
 pub mod rss_transcodizer;
 pub mod server;
