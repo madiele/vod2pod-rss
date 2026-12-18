@@ -100,12 +100,16 @@ Note: These can also be set using Docker [.env files](https://docs.docker.com/co
   - Default: `[]` (empty array)
 
 ### Environment
+- `REDIS_ADDRESS`: Redis host (default: "localhost")
+- `REDIS_PORT`: Redis port (default: "6379")
+- `REDIS_PASSWORD`: Redis password (default: empty). Set this when the Redis server requires authentication. Use a dedicated Redis server or keep database 0 exclusive to vod2pod-rss: vod2pod-rss uses database 0 and flushes it when the app version changes.
 - `VOD2POD_RSS_HOST`: Set the host address to bind to (default: "0.0.0.0")
 - `VOD2POD_RSS_PORT`: Set the port to listen on (default: "8080")
 - `TRANSCODE`: Set to "false" to disable transcoding, usefull if you only need the feeds (default: "true")
 - `MP3_BITRATE`: Set the bitrate of the trascoded stream to your client (default: "192")
 - `SUBFOLDER`: Set the the root path of the app, useful for reverse proxies (default: "/")
-- `VALID_URL_DOMAINS`: (optional) Set a comma separated list of domain urls that are allowed to be converted into RSS  (defaults to YouTube and Twitch urls)
+- `VALID_URL_DOMAINS`: (optional) Comma-separated hostnames allowed for generic RSS feeds. Use `*.example.com` to include subdomains. Generic RSS is disabled when this is empty; YouTube, Twitch, and PeerTube remain available through their built-in providers.
+- `VALID_URL_TARGETS`: (optional) Comma-separated exact HTTP(S) URLs allowed for intentional internal or private feeds. Entries may end in `/*` to allow a path prefix, for example `http://127.0.0.1:9000/feed.xml`.
 - `CACHE_TTL`: (optional) Set the time to live of the cache in seconds, default is 600 seconds (10 minutes)
 - `YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS`
 

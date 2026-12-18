@@ -11,6 +11,7 @@ use url::Url;
 
 use crate::{
     configs::{conf, Conf, ConfName},
+    media_proxy::MediaProxy,
     provider::{self, MediaProvider},
     rss_transcodizer,
     transcoder::{estimated_output_bytes, FfmpegParameters, Transcoder},
@@ -18,8 +19,30 @@ use crate::{
 
 pub fn spawn_server(listener: TcpListener) -> eyre::Result<Server> {
     let root = conf().get(ConfName::SubfolderPath).unwrap();
+    let local_addr = listener.local_addr()?;
+    let proxy_host = if local_addr.ip().is_unspecified() {
+        "127.0.0.1".to_string()
+    } else {
+        local_addr.ip().to_string()
+    };
+    let proxy_path = if root.is_empty() {
+        "/media_proxy".to_string()
+    } else {
+        format!("{root}/media_proxy")
+    };
+    let proxy_host = if proxy_host.contains(':') {
+        format!("[{proxy_host}]")
+    } else {
+        proxy_host
+    };
+    let proxy_base_url = Url::parse(&format!(
+        "http://{proxy_host}:{}{proxy_path}",
+        local_addr.port()
+    ))?;
+    let media_proxy = web::Data::new(MediaProxy::new(proxy_base_url));
     Ok(HttpServer::new(move || {
         App::new()
+            .app_data(media_proxy.clone())
             .wrap(middleware::NormalizePath::new(
                 middleware::TrailingSlash::MergeOnly,
             ))
@@ -41,6 +64,11 @@ pub fn spawn_server(listener: TcpListener) -> eyre::Result<Server> {
                     )
                     .route("transcodize_rss", web::get().to(transcodize_rss))
                     .route("transcodize_rss", web::head().to(transcodize_rss))
+                    .service(
+                        web::resource("media_proxy")
+                            .name("media_proxy")
+                            .route(web::get().to(crate::media_proxy::serve)),
+                    )
                     .route("health", web::get().to(health))
                     .route("/", web::get().to(index))
                     .route("", web::get().to(index)),
@@ -106,13 +134,9 @@ async fn transcodize_rss(
 
     let provider = provider::from(&parsed_url);
 
-    if !provider
-        .domain_whitelist_regexes()
-        .iter()
-        .any(|r| r.is_match(parsed_url.as_ref()))
-    {
-        error!("supplied url ({parsed_url}) not in whitelist (whitelist is needed to prevent SSRF attack)");
-        return HttpResponse::Forbidden().body("scheme and host not in whitelist");
+    if let Err(error) = provider.validate_url(&parsed_url).await {
+        error!("rejected supplied URL ({parsed_url}): {error}");
+        return HttpResponse::Forbidden().body("URL is not allowed");
     }
 
     //check cache
@@ -271,7 +295,11 @@ fn head_media_response(mut response: HttpResponseBuilder, content_length: u64) -
     response.body(SizedStream::new(content_length, empty_body))
 }
 
-async fn transcode_to_mp3(req: HttpRequest, query: web::Query<TranscodizeQuery>) -> HttpResponse {
+async fn transcode_to_mp3(
+    req: HttpRequest,
+    proxy: web::Data<MediaProxy>,
+    query: web::Query<TranscodizeQuery>,
+) -> HttpResponse {
     let stream_url = &query.url;
     let bitrate = query.bitrate;
     let duration_secs = query.duration;
@@ -286,13 +314,9 @@ async fn transcode_to_mp3(req: HttpRequest, query: web::Query<TranscodizeQuery>)
 
     let provider = provider::from(stream_url);
 
-    if !provider
-        .domain_whitelist_regexes()
-        .iter()
-        .any(|r| r.is_match(stream_url.as_ref()))
-    {
-        error!("supplied url ({stream_url}) not in whitelist (whitelist is needed to prevent SSRF attack)");
-        return HttpResponse::Forbidden().body("scheme and host not in whitelist");
+    if let Err(error) = provider.validate_url(stream_url).await {
+        error!("rejected supplied URL ({stream_url}): {error}");
+        return HttpResponse::Forbidden().body("URL is not allowed");
     }
 
     let range_header = req.headers().get(http::header::RANGE);
@@ -362,7 +386,7 @@ async fn transcode_to_mp3(req: HttpRequest, query: web::Query<TranscodizeQuery>)
         );
     }
 
-    match Transcoder::new(&ffmpeg_paramenters).await {
+    match Transcoder::new(&ffmpeg_paramenters, proxy.get_ref().clone()).await {
         Ok(transcoder) => {
             let stream = transcoder.get_transcode_stream();
 

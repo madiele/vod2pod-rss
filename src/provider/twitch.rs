@@ -19,7 +19,7 @@ use crate::{
     provider,
 };
 
-use super::MediaProvider;
+use super::{MediaProvider, ProviderKind};
 
 pub struct TwitchProvider;
 
@@ -115,10 +115,32 @@ impl MediaProvider for TwitchProvider {
         get_twitch_stream_url(media_url).await
     }
 
+    async fn validate_url(&self, url: &Url) -> eyre::Result<()> {
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(eyre::eyre!("only http and https URLs are supported"));
+        }
+        if !self.matches_url(url) && !is_twitch_media_host(url.host_str().unwrap_or_default()) {
+            return Err(eyre::eyre!(
+                "URL is not an approved Twitch source or media host"
+            ));
+        }
+        crate::provider::generic::validate_public_url(url).await
+    }
+
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Twitch
+    }
+
+    fn matches_url(&self, url: &Url) -> bool {
+        matches!(url.scheme(), "http" | "https")
+            && is_twitch_host(url.host_str().unwrap_or_default())
+    }
+
     fn domain_whitelist_regexes(&self) -> Vec<Regex> {
         let twitch_whitelist = vec![
-            regex::Regex::new(r"^https?://(.*\.)?twitch\.tv/").unwrap(),
-            regex::Regex::new(r"^https?://(.*\.)?cloudfront\.net/").unwrap(),
+            regex::Regex::new(r"^https?://(?:twitch\.tv|(?:www|m|go|player)\.twitch\.tv)/")
+                .unwrap(),
+            regex::Regex::new(r"^https?://usher\.ttvnw\.net/").unwrap(),
         ];
         #[cfg(not(test))]
         return twitch_whitelist;
@@ -129,6 +151,31 @@ impl MediaProvider for TwitchProvider {
         ]
         .concat();
     }
+}
+
+fn is_twitch_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    matches!(
+        host.as_str(),
+        "twitch.tv"
+            | "www.twitch.tv"
+            | "m.twitch.tv"
+            | "go.twitch.tv"
+            | "player.twitch.tv"
+            | "usher.ttvnw.net"
+    )
+}
+
+fn is_twitch_media_host(host: &str) -> bool {
+    host.to_ascii_lowercase()
+        .strip_suffix(".cloudfront.net")
+        .is_some_and(|label| {
+            label.len() > 1
+                && label.starts_with('d')
+                && label[1..]
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric())
+        })
 }
 
 #[allow(dead_code)]
@@ -262,9 +309,8 @@ impl OAuthCredentials {
 impl FromRedisValue for OAuthCredentials {
     fn from_redis_value(v: redis::Value) -> Result<Self, ParsingError> {
         let raw_json = String::from_redis_value(v)?;
-        let credentials: OAuthCredentials = serde_json::from_str(&raw_json).map_err(|_e| {
-            ParsingError::from("redis twitch credential corrupted")
-        })?;
+        let credentials: OAuthCredentials = serde_json::from_str(&raw_json)
+            .map_err(|_e| ParsingError::from("redis twitch credential corrupted"))?;
         Ok(credentials)
     }
 }
@@ -437,6 +483,33 @@ fn vod_to_rss_item_converter(vod: Video) -> Item {
 mod tests {
     use super::*;
     use test_log::test;
+
+    #[test]
+    fn twitch_media_hosts_are_explicitly_bounded() {
+        let provider = TwitchProvider;
+
+        assert!(provider.matches_url(&Url::parse("https://www.twitch.tv/videos/1").unwrap()));
+        assert!(provider.matches_url(
+            &Url::parse("https://usher.ttvnw.net/api/channel/hls/test.m3u8").unwrap()
+        ));
+        assert!(!provider
+            .matches_url(&Url::parse("https://d2nvs31859zcd8.cloudfront.net/segment.ts").unwrap()));
+        assert!(
+            !provider.matches_url(&Url::parse("https://evil.cloudfront.net/segment.ts").unwrap())
+        );
+        assert!(!provider.matches_url(&Url::parse("https://api.twitch.tv/helix/users").unwrap()));
+        assert_eq!(
+            crate::provider::from(&Url::parse("https://www.twitch.tv/videos/1").unwrap()).kind(),
+            ProviderKind::Twitch
+        );
+        assert_eq!(
+            crate::provider::from(
+                &Url::parse("https://d2nvs31859zcd8.cloudfront.net/segment.ts").unwrap()
+            )
+            .kind(),
+            ProviderKind::Generic
+        );
+    }
 
     #[test(tokio::test)]
     async fn fetch_twitch_channel_requires_api_key() {

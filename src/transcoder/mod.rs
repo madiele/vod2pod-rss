@@ -17,6 +17,7 @@ use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
 
 use crate::configs::AudioCodec;
+use crate::media_proxy::MediaProxy;
 use crate::provider;
 use crate::provider::MediaProvider;
 
@@ -50,12 +51,20 @@ pub struct Transcoder {
 }
 
 impl Transcoder {
-    pub async fn new(ffmpeg_paramenters: &FfmpegParameters) -> eyre::Result<Self> {
+    pub async fn new(
+        ffmpeg_paramenters: &FfmpegParameters,
+        media_proxy: MediaProxy,
+    ) -> eyre::Result<Self> {
         let provider = provider::from(&ffmpeg_paramenters.url);
+        provider.validate_url(&ffmpeg_paramenters.url).await?;
+
+        let stream_url = provider.get_stream_url(&ffmpeg_paramenters.url).await?;
+        provider.validate_url(&stream_url).await?;
+        let stream_url = media_proxy.register(provider.kind(), &stream_url).await?;
 
         let ffmpeg_command = Self::get_ffmpeg_command(&FfmpegParameters {
             seek_time: ffmpeg_paramenters.seek_time,
-            url: provider.get_stream_url(&ffmpeg_paramenters.url).await?,
+            url: stream_url,
             audio_codec: ffmpeg_paramenters.audio_codec.to_owned(),
             bitrate_kbit: ffmpeg_paramenters.bitrate_kbit,
             max_rate_kbit: ffmpeg_paramenters.max_rate_kbit,
@@ -78,7 +87,7 @@ impl Transcoder {
             .args(["-ss", ffmpeg_paramenters.seek_time.to_string().as_str()])
             .args([
                 "-protocol_whitelist",
-                "file,http,https,tcp,tls",
+                "http,https,tcp,tls",
                 "-i",
                 ffmpeg_paramenters.url.as_str(),
             ])
@@ -106,15 +115,7 @@ impl Transcoder {
             .args(["-hide_banner"])
             .args(["-loglevel", "error"])
             .arg("-");
-        let args: Vec<String> = command_ref
-            .get_args()
-            .map(|x| x.to_string_lossy().to_string())
-            .collect();
-        info!(
-            "generated ffmpeg command:\n{} {}",
-            command_ref.get_program().to_string_lossy(),
-            args.join(" ")
-        );
+        info!("generated ffmpeg command for media proxy input");
         command
     }
 
@@ -288,13 +289,13 @@ mod test {
             timeout_in_seconds: 600,
         };
 
-        let transcoder = Transcoder::new(&params).await.unwrap();
-        let ppath = transcoder.ffmpeg_command.get_program();
+        let ffmpeg_command = Transcoder::get_ffmpeg_command(&params);
+        let ppath = ffmpeg_command.get_program();
         if let Some(x) = ppath.to_str() {
             info!("{} ", x);
             assert_eq!(x, "ffmpeg");
         }
-        let mut args = transcoder.ffmpeg_command.get_args();
+        let mut args = ffmpeg_command.get_args();
 
         while let Some(arg) = args.next() {
             match arg.to_str() {
@@ -306,7 +307,7 @@ mod test {
                 Some("-protocol_whitelist") => {
                     let value = args.next().unwrap().to_str().unwrap();
                     info!("-protocol_whitelist {}", value);
-                    assert_eq!(value, "file,http,https,tcp,tls");
+                    assert_eq!(value, "http,https,tcp,tls");
                 }
                 Some("-i") => {
                     let value = args.next().unwrap().to_str().unwrap();

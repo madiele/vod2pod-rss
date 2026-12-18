@@ -1,7 +1,7 @@
 # by using --platform=$BUILDPLATFORM we force the build step 
 # to always run on the native architecture of the build machine
 # making the build time shorter
-FROM --platform=$BUILDPLATFORM rust:1.88 as builder
+FROM --platform=$BUILDPLATFORM rust:1.95 as builder
 
 ARG BUILDPLATFORM
 ARG TARGETPLATFORM
@@ -53,7 +53,7 @@ RUN echo "final size of vod2pod:\n $(ls -lah /tmp/vod2pod/target/*/release/app)"
 #----------
 #this step will always run on the target architecture,
 #so the build driver will need to be able to support runtime commands on it (es: using QEMU)  
-FROM --platform=$TARGETPLATFORM debian:bookworm-slim as app
+FROM --platform=$TARGETPLATFORM debian:trixie-slim as app
 
 ARG BUILDPLATFORM
 ARG TARGETPLATFORM

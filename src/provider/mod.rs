@@ -1,4 +1,4 @@
-mod generic;
+pub(crate) mod generic;
 #[macro_use]
 mod macros;
 mod peertube;
@@ -8,8 +8,10 @@ mod youtube;
 use async_trait::async_trait;
 use log::debug;
 use regex::Regex;
-use reqwest::Url;
+use reqwest::{header::HeaderMap, redirect::Policy, Client, Response, Url};
 use rss::extension::itunes::ITunesChannelExtensionBuilder;
+use std::{collections::HashSet, net::SocketAddr};
+use tokio::net::lookup_host;
 
 use crate::provider::{
     generic::GenericProvider, peertube::PeerTubeProvider, twitch::TwitchProvider,
@@ -25,6 +27,14 @@ generate_static_dispatcher!(
     PeerTubeProvider,
     GenericProvider,
 );
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ProviderKind {
+    Youtube,
+    Twitch,
+    PeerTube,
+    Generic,
+}
 
 #[async_trait]
 pub trait MediaProvider {
@@ -48,6 +58,21 @@ pub trait MediaProvider {
     /// * `media_url` - The original URL found inside the RSS that should be streamed.
     async fn get_stream_url(&self, media_url: &Url) -> eyre::Result<Url>;
 
+    async fn validate_url(&self, url: &Url) -> eyre::Result<()> {
+        if !self.matches_url(url) {
+            return Err(eyre::eyre!("URL is not in the provider allowlist"));
+        }
+        generic::validate_public_url(url).await
+    }
+
+    fn kind(&self) -> ProviderKind;
+
+    fn matches_url(&self, url: &Url) -> bool {
+        self.domain_whitelist_regexes()
+            .iter()
+            .any(|regex| regex.is_match(url.as_ref()))
+    }
+
     /// Returns the regular expressions that will match all urls offered by the provider.
     /// This are the url associated with the provider
     /// es: for youtube you would need to match
@@ -62,6 +87,101 @@ pub trait MediaProvider {
     /// limitation open an issue with a change request and why you need it to change.
     /// Also be warned missing a match here will cause the server to use the GenericProvider instead
     fn domain_whitelist_regexes(&self) -> Vec<Regex>;
+}
+
+pub(crate) async fn safe_get(
+    url: Url,
+    expected_kind: ProviderKind,
+    headers: HeaderMap,
+) -> eyre::Result<Response> {
+    safe_get_with_hosts(url, expected_kind, headers, None).await
+}
+
+pub(crate) async fn safe_get_with_hosts(
+    mut url: Url,
+    expected_kind: ProviderKind,
+    headers: HeaderMap,
+    allowed_hosts: Option<&std::collections::HashSet<String>>,
+) -> eyre::Result<Response> {
+    const MAX_REDIRECTS: usize = 5;
+
+    for redirect_count in 0..=MAX_REDIRECTS {
+        let provider = from(&url);
+        let host_allowed = allowed_hosts
+            .and_then(|hosts| {
+                url.host_str()
+                    .map(|host| hosts.contains(&host.to_ascii_lowercase()))
+            })
+            .unwrap_or(false);
+        if provider.kind() != expected_kind
+            && expected_kind != ProviderKind::Generic
+            && !host_allowed
+        {
+            return Err(eyre::eyre!("URL changed provider during redirect"));
+        }
+        let addresses = resolve_addresses(&url).await?;
+        if expected_kind == ProviderKind::Generic {
+            generic::validate_url_with_addresses(&url, &addresses)?;
+        } else {
+            if !provider.matches_url(&url) && !host_allowed {
+                return Err(eyre::eyre!("URL changed provider during redirect"));
+            }
+            generic::validate_public_addresses(&addresses)?;
+        }
+        let address = addresses
+            .into_iter()
+            .next()
+            .ok_or_else(|| eyre::eyre!("URL has no resolved addresses"))?;
+        let host = url
+            .host_str()
+            .ok_or_else(|| eyre::eyre!("URL has no host"))?;
+        let client = Client::builder()
+            .redirect(Policy::none())
+            .resolve(host, SocketAddr::new(address.ip(), address.port()))
+            .build()?;
+
+        let response = client
+            .get(url.clone())
+            .headers(headers.clone())
+            .send()
+            .await?;
+        if response.status().is_redirection() {
+            if redirect_count == MAX_REDIRECTS {
+                return Err(eyre::eyre!("too many redirects"));
+            }
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .ok_or_else(|| eyre::eyre!("redirect response has no Location header"))?
+                .to_str()?;
+            url = url.join(location)?;
+            continue;
+        }
+
+        return Ok(response);
+    }
+
+    unreachable!("redirect loop always returns or continues within the limit")
+}
+
+async fn resolve_addresses(url: &Url) -> eyre::Result<Vec<SocketAddr>> {
+    // Resolve once so the validated address can be pinned with Client::resolve.
+    // reqwest's default resolver does not expose the address it ultimately uses.
+    let host = url
+        .host_str()
+        .ok_or_else(|| eyre::eyre!("URL has no host"))?;
+    let port = url
+        .port_or_known_default()
+        .ok_or_else(|| eyre::eyre!("URL has no known port"))?;
+    let addresses: Vec<_> = lookup_host((host, port))
+        .await?
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if addresses.is_empty() {
+        return Err(eyre::eyre!("URL host did not resolve"));
+    }
+    Ok(addresses)
 }
 
 /// This is the default rss structure used as a base for all the providers,
@@ -92,4 +212,3 @@ pub fn build_default_rss_structure() -> rss::ChannelBuilder {
 mod tests {
     //use super::*;
 }
-
