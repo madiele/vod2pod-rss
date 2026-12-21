@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 actix-rt = "=2.16.0"
 google-youtube3 = "=5.0.4"
-actix-web = "=4.22.0"
+actix-web = "=4.24.2"
 async-trait = "=0.1.92"
 url = { version="=2.5.9", features = ["serde"]}
 futures = "=0.3.34"
@@ -23,7 +23,7 @@ regex = "=1.13.2"
 reqwest = { version = "=0.12.28", features = ["json", "stream"] }
 serde = "=1.0.230"
 serde_json = "=1.0.157"
-tokio = { version = "=1.54.1", features = ["macros", "net", "process"]}
+tokio = { version = "=1.54.2", features = ["macros", "net", "process"]}
 uuid = { version= "=1.29.3", features = ["v4", "serde"]}
 genawaiter = {version = "=0.99", features = ["futures03"] }
 openssl = { version = "*", features = ["vendored"] } #this is here just to make cross-compiling work during github actions
