@@ -105,13 +105,17 @@ Note: These can also be set using Docker [.env files](https://docs.docker.com/co
 - `REDIS_PASSWORD`: Redis password (default: empty). Set this when the Redis server requires authentication. Use a dedicated Redis server or keep database 0 exclusive to vod2pod-rss: vod2pod-rss uses database 0 and flushes it when the app version changes.
 - `VOD2POD_RSS_HOST`: Set the host address to bind to (default: "0.0.0.0")
 - `VOD2POD_RSS_PORT`: Set the port to listen on (default: "8080")
-- `TRANSCODE`: Set to "false" to disable transcoding, usefull if you only need the feeds (default: "true")
-- `MP3_BITRATE`: Set the bitrate of the trascoded stream to your client (default: "192")
-- `SUBFOLDER`: Set the the root path of the app, useful for reverse proxies (default: "/")
+- `TRANSCODE`: Set to "true" to enable transcoding or "false" to disable it when you only need feeds (default: "false" in `src/configs/mod.rs`; `docker-compose.yml` sets `TRANSCODE=true`)
+- `MP3_BITRATE`: Set the bitrate of the transcoded stream to your client (default: "192")
+- `AUDIO_CODEC`: (optional) Audio codec for transcoded streams: `MP3`, `OPUS`, or `OGG_VORBIS` (`OGG`/`VORBIS` aliases accepted) (default: "MP3")
+- `FFMPEG_TIMEOUT_SECONDS`: (optional) Timeout in seconds for ffmpeg transcoding processes (default: "300")
+- `SUBFOLDER`: Set the root path of the app, useful for reverse proxies (default: "/")
 - `VALID_URL_DOMAINS`: (optional) Comma-separated hostnames allowed for generic RSS feeds. Use `*.example.com` to include subdomains. Generic RSS is disabled when this is empty; YouTube, Twitch, and PeerTube remain available through their built-in providers.
 - `VALID_URL_TARGETS`: (optional) Comma-separated exact HTTP(S) URLs allowed for intentional internal or private feeds. Entries may end in `/*` to allow a path prefix, for example `http://127.0.0.1:9000/feed.xml`.
+- `PEERTUBE_VALID_DOMAINS`: (optional) Comma-separated PeerTube hostnames allowed for PeerTube feeds (default: empty)
 - `CACHE_TTL`: (optional) Set the time to live of the cache in seconds, default is 600 seconds (10 minutes)
-- `YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS`
+- `YOUTUBE_MAX_RESULTS`: (optional) Maximum number of YouTube results to fetch (default: "300")
+- `YOUTUBE_YT_DLP_GET_URL_EXTRA_ARGS`: (optional) JSON array of extra arguments passed to yt-dlp (default: `[]`; see [Advanced YouTube Configuration](#advanced-youtube-configuration))
 
 # Honorable Mentions
 
